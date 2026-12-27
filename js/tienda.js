@@ -6,7 +6,7 @@
    ============================================================ */
 let SEC = [];
 async function seccionesCargar() { try { SEC = (await _rpcOrig('abm_listar', { p_tabla: 'secciones_tienda' }, { silencio: true }) || []).sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre)); } catch (e) { } return SEC; }
-const TIENDA_URL = 'https://ema-data-analytics.github.io/dsport-panel/tienda/';
+const TIENDA_URL = new URL('tienda/', location.href).href;
 
 /* ---------- Rubros de la tienda ---------- */
 ABM.secciones = { tabla: 'secciones_tienda', titulo: 'Rubros de la tienda', icono: 'store', sub: 'Las secciones del menú de la tienda. Lo que cambies acá se ve en la tienda al recargarla', est: ['activa', 'inactiva'],
