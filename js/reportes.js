@@ -23,12 +23,12 @@ function pdfResultados() {
 PAGINAS.rventas = async () => {
   pagina({ titulo: 'Ventas por producto', icono: 'chart-column', sub: 'Qué se vende, cuánto y con qué margen',
     botones: btnExcel(`exportarExcel('g_rv','Ventas resumen')`) + btnPdf(`exportarPdf('g_rv','Ventas por ' + (leerFiltros().por||'producto'), filtrosTexto())`),
-    cuerpo: `<div class="panel">${barraFiltros([{ k: 'desde', t: 'desde', v: iniMes() }, { k: 'hasta', t: 'hasta', v: hoy() }, { k: 'por', t: 'sel', l: 'Agrupar por', op: [['producto', 'Producto'], ['categoria', 'Categoría'], ['cliente', 'Cliente'], ['lista', 'Lista de precios'], ['dia', 'Día']], v: 'producto' }], rventasCargar)}<div id="rv_g"></div></div>` });
+    cuerpo: `<div class="panel">${barraFiltros([{ k: 'desde', t: 'desde', v: iniMes() }, { k: 'hasta', t: 'hasta', v: hoy() }, { k: 'por', t: 'sel', l: 'Agrupar por', op: [['producto', 'Producto'], ['categoria', 'Categoría'], ['subgrupo', 'Subgrupo'], ['cliente', 'Cliente'], ['lista', 'Lista de precios'], ['dia', 'Día']], v: 'producto' }], rventasCargar)}<div id="rv_g"></div></div>` });
   await rventasCargar();
 };
 async function rventasCargar() {
   const f = leerFiltros(); const rows = await rpc('ventas_resumen', { p_desde: f.desde || iniMes(), p_hasta: f.hasta || hoy(), p_por: f.por || 'producto' });
-  $('rv_g').innerHTML = grilla('g_rv', [{ t: { producto: 'Producto', categoria: 'Categoría', cliente: 'Cliente', lista: 'Lista', dia: 'Día' }[f.por || 'producto'], k: 'clave' }, { t: 'Cantidad', k: 'cantidad', f: 'n', cls: 'tr', sum: 1 }, { t: 'Neto', k: 'neto', f: 'm', cls: 'tr', sum: 1 }, { t: 'Total con IVA', k: 'total', f: 'm', cls: 'tr', sum: 1 }, ...(ES_DUENO ? [{ t: 'Costo', k: 'costo', f: 'm', cls: 'tr', sum: 1 }, { t: 'Ganancia', k: 'ganancia', f: 'm', cls: 'tr', sum: 1 }, { t: 'Margen', k: 'margen_pct', f: 'p', cls: 'tr' }] : [])], rows);
+  $('rv_g').innerHTML = grilla('g_rv', [{ t: { producto: 'Producto', categoria: 'Categoría', subgrupo: 'Categoría › Subgrupo', cliente: 'Cliente', lista: 'Lista', dia: 'Día' }[f.por || 'producto'], k: 'clave' }, { t: 'Cantidad', k: 'cantidad', f: 'n', cls: 'tr', sum: 1 }, { t: 'Neto', k: 'neto', f: 'm', cls: 'tr', sum: 1 }, { t: 'Total con IVA', k: 'total', f: 'm', cls: 'tr', sum: 1 }, ...(ES_DUENO ? [{ t: 'Costo', k: 'costo', f: 'm', cls: 'tr', sum: 1 }, { t: 'Ganancia', k: 'ganancia', f: 'm', cls: 'tr', sum: 1 }, { t: 'Margen', k: 'margen_pct', f: 'p', cls: 'tr' }] : [])], rows);
 }
 PAGINAS.ivacompras = async () => {
   pagina({ titulo: 'Libro IVA Compras', icono: 'book-open', sub: 'Facturas, notas de crédito y débito de proveedores del período (las NC restan)',

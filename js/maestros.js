@@ -247,17 +247,17 @@ function fotosWidget(cont, urls) {
 PAGINAS.productos = async () => {
   pagina({ titulo: 'Productos y precios', icono: 'box-open', sub: 'Catálogo, stock y precios por lista',
     botones: btnExcel(`exportarExcel('g_prod','Lista de precios')`) + btnPdf(`exportarPdf('g_prod','Lista de precios','',true)`) + (ES_DUENO ? `<button class="btn btn-w" onclick="preciosCambiar()"><i class="fas fa-percent"></i> Cambiar precios</button><button class="btn btn-s" onclick="productosPlanilla()"><i class="fas fa-file-excel"></i> Planilla</button><button class="btn btn-s" onclick="stockControlMasivo()"><i class="fas fa-boxes-stacked"></i> Control de stock</button><button class="btn btn-s" onclick="ivaMasivo()"><i class="fas fa-receipt"></i> IVA</button>` + btnNuevo('productoEditar()') : '') + `<button class="btn btn-s" onclick="productoColumnas()"><i class="fas fa-table-columns"></i> Columnas</button>`,
-    cuerpo: `<div class="grid-4 mb3" id="prod_k"></div><div class="panel">${barraFiltros([{ k: 'texto', t: 'texto', ph: 'ID, código o nombre' }, { k: 'cat', t: 'sel', l: 'Categoría', op: OPC.categorias() }, { k: 'estado', t: 'sel', l: 'Estado', op: OPC.estado2, v: 'activo' }, { k: 'bajo', t: 'chk', l: 'Bajo mínimo' }, { k: 'sinstock', t: 'chk', l: 'Sin stock' }], productosPintar)}<div id="prod_g"></div></div>` });
+    cuerpo: `<div class="grid-4 mb3" id="prod_k"></div><div class="panel">${barraFiltros([{ k: 'texto', t: 'texto', ph: 'ID, código o nombre' }, { k: 'cat', t: 'sel', l: 'Categoría', op: OPC.categorias() }, { k: 'sub', t: 'sel', l: 'Subgrupo', op: OPC.subgruposConCategoria() }, { k: 'estado', t: 'sel', l: 'Estado', op: OPC.estado2, v: 'activo' }, { k: 'bajo', t: 'chk', l: 'Bajo mínimo' }, { k: 'sinstock', t: 'chk', l: 'Sin stock' }], productosPintar)}<div id="prod_g"></div></div>` });
   PAG.prods = await rpc('abm_listar', { p_tabla: 'productos' }); productosPintar();
 };
 function productosPintar() {
   const f = leerFiltros(); const n = norm(f.texto || '');
-  const rows = PAG.prods.filter(p => (!f.cat || p.categoria_id === Number(f.cat)) && (!f.estado || p.estado === f.estado) && (!f.bajo || (p.controla_stock && p.stock <= p.stock_minimo && p.stock_minimo > 0)) && (!f.sinstock || (p.controla_stock && p.disponible <= 0)) && (!n || norm(p.codigo + ' ' + p.nombre).includes(n) || String(p.id) === n.trim()))
+  const rows = PAG.prods.filter(p => (!f.cat || p.categoria_id === Number(f.cat)) && (!f.sub || subConHijos(f.sub).includes(p.subgrupo_id)) && (!f.estado || p.estado === f.estado) && (!f.bajo || (p.controla_stock && p.stock <= p.stock_minimo && p.stock_minimo > 0)) && (!f.sinstock || (p.controla_stock && p.disponible <= 0)) && (!n || norm(p.codigo + ' ' + p.nombre).includes(n) || String(p.id) === n.trim()))
     .map(p => ({ ...p, pub: p.precios?.PUBLICO?.final, may: p.precios?.MAYORISTA?.final, min: p.precios?.MINORISTA?.final, l3: p.precios?.LISTA3?.final }));
   const act = PAG.prods.filter(p => p.estado === 'activo');
   $('prod_k').innerHTML = kpi('Productos activos', act.length) + kpi('Sin stock', act.filter(p => p.controla_stock && p.disponible <= 0).length, '', 'r') + kpi('Bajo mínimo', act.filter(p => p.controla_stock && p.stock_minimo > 0 && p.stock <= p.stock_minimo).length, '', 'w')
     + (ES_DUENO ? kpi('Stock valorizado (costo)', fmt(act.reduce((s, p) => s + Math.max(0, p.stock) * Number(p.costo_promedio || 0), 0)), '', 'b') : kpi('Sin precio minorista', act.filter(p => p.precio_minorista == null).length));
-  const cols = [{ t: '', k: 'foto', f: r => r.fotos && r.fotos[0] ? `<img src="${esc(r.fotos[0])}" style="width:34px;height:34px;object-fit:cover;border-radius:5px" loading="lazy">` : '', x: false }, { t: 'ID', k: 'id', f: r => `<span class="mono ss" title="Código interno de la base de datos">${r.id}</span>`, xf: r => r.id }, { t: 'Código', k: 'codigo' }, { t: 'Producto', k: 'nombre', f: r => `<b>${esc(r.nombre)}</b>${r.es_nuevo ? ' <span class="badge ba">nuevo</span>' : ''}${r.bajo_impacto ? ' <span class="badge bg">bajo impacto</span>' : ''}${r.no_disponible_salta ? ' <span class="badge br">no disp. Salta</span>' : ''}${r.marcado_sin_stock ? ' <span class="badge br">sin stock</span>' : ''}${r.destacado ? ' <span class="badge br">dest.</span>' : ''}`, xf: r => r.nombre }, { t: 'Categoría', k: 'categoria' },
+  const cols = [{ t: '', k: 'foto', f: r => r.fotos && r.fotos[0] ? `<img src="${esc(r.fotos[0])}" style="width:34px;height:34px;object-fit:cover;border-radius:5px" loading="lazy">` : '', x: false }, { t: 'ID', k: 'id', f: r => `<span class="mono ss" title="Código interno de la base de datos">${r.id}</span>`, xf: r => r.id }, { t: 'Código', k: 'codigo' }, { t: 'Producto', k: 'nombre', f: r => `<b>${esc(r.nombre)}</b>${r.es_nuevo ? ' <span class="badge ba">nuevo</span>' : ''}${r.bajo_impacto ? ' <span class="badge bg">bajo impacto</span>' : ''}${r.no_disponible_salta ? ' <span class="badge br">no disp. Salta</span>' : ''}${r.marcado_sin_stock ? ' <span class="badge br">sin stock</span>' : ''}${r.destacado ? ' <span class="badge br">dest.</span>' : ''}`, xf: r => r.nombre }, { t: 'Categoría', k: 'categoria' }, { t: 'Subgrupo', k: 'subgrupo', f: r => esc(r.subgrupo || ''), xf: r => r.subgrupo || '' },
     { t: 'Stock', k: 'stock', f: r => r.controla_stock ? `<span class="${r.stock <= 0 ? 'td' : r.stock <= r.stock_minimo ? 'tw2' : ''}">${fmtN(r.stock)}</span>` : '—', xf: r => r.controla_stock ? Number(r.stock) : '', cls: 'tr' },
     { t: 'Disponible', k: 'disponible', f: r => r.controla_stock ? fmtN(r.disponible) : '—', xf: r => r.controla_stock ? Number(r.disponible) : '', cls: 'tr' }];
   if (ES_DUENO) cols.push({ t: 'Costo (interno)', k: 'costo', f: 'm', cls: 'tr' });
@@ -271,7 +271,7 @@ const PROD_COLS_FIJAS = ['Código', 'Producto'];
 let PROD_OC_MEM = null;
 function prodOcultas() { if (PROD_OC_MEM) return PROD_OC_MEM; try { const v = JSON.parse(localStorage.getItem('gc_prod_ocultas')); if (Array.isArray(v)) return v; } catch (e) { } return ['Stock', 'Disponible', 'Lista 3']; }
 function productoColumnas() {
-  const todas = ['Foto', 'ID', 'Código', 'Producto', 'Categoría', 'Stock', 'Disponible'].concat(ES_DUENO ? ['Costo (interno)'] : []).concat(['Minorista', 'Mayorista', 'Lista 3', 'Bulto', 'Display', 'Estado']);
+  const todas = ['Foto', 'ID', 'Código', 'Producto', 'Categoría', 'Subgrupo', 'Stock', 'Disponible'].concat(ES_DUENO ? ['Costo (interno)'] : []).concat(['Minorista', 'Mayorista', 'Lista 3', 'Bulto', 'Display', 'Estado']);
   const oc = prodOcultas();
   const o = showModal(modalHdr('Columnas a mostrar') + `<div class="mb2"><div class="ss mb2">Tildá lo que querés ver en la grilla. Queda guardado en esta computadora.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 18px">${todas.map(t => `<label class="chk"><input type="checkbox" data-c="${esc(t)}" ${oc.includes(t) ? '' : 'checked'} ${PROD_COLS_FIJAS.includes(t) ? 'disabled' : ''}> ${esc(t)}</label>`).join('')}</div></div>
@@ -506,15 +506,15 @@ function preciosCambiar() {
 }
 
 /* ---------- Planilla de productos: exportar con el ID interno, modificar en Excel y volver a subir ---------- */
-const PLANI_COLS = [['id', 'ID (no tocar)', /^id\b/], ['codigo', 'Código', /^cod/], ['nombre', 'Producto', /^(producto|nombre)/], ['categoria', 'Categoría', /^categ/],
+const PLANI_COLS = [['id', 'ID (no tocar)', /^id\b/], ['codigo', 'Código', /^cod/], ['nombre', 'Producto', /^(producto|nombre)/], ['categoria', 'Categoría', /^categ/], ['subgrupo', 'Subgrupo', /^subgr/],
   ['costo', 'Costo (interno)', /^costo/], ['precio_minorista', 'Minorista', /minor/], ['precio_mayorista', 'Mayorista', /mayor/], ['precio_lista3', 'Lista 3', /lista\s*3/],
   ['bulto', 'Bulto', /^bulto/], ['display', 'Display', /^display/], ['estado', 'Estado', /^estado/]];
 function productosPlanillaBajar() {
-  const rows = [...PAG.prods].sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => [p.id, p.codigo, p.nombre, p.categoria, p.costo == null ? '' : Number(p.costo),
+  const rows = [...PAG.prods].sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => [p.id, p.codigo, p.nombre, p.categoria, p.subgrupo || '', p.costo == null ? '' : Number(p.costo),
     p.precio_minorista == null ? '' : Number(p.precio_minorista), p.precio_mayorista == null ? '' : Number(p.precio_mayorista), p.precio_lista3 == null ? '' : Number(p.precio_lista3),
     p.bulto || '', p.display || '', p.estado]);
   const ayuda = [['1. No borres ni cambies la columna "ID (no tocar)": con ese número el sistema encuentra cada producto.'],
-    ['2. Podés cambiar: Código, Producto, Categoría (escrita igual que en el sistema), Costo, Minorista, Mayorista, Lista 3, Bulto, Display y Estado (activo / inactivo).'],
+    ['2. Podés cambiar: Código, Producto, Categoría y Subgrupo (escritos igual que en el sistema; el subgrupo de otro se escribe Bandas elásticas > Circulares), Costo, Minorista, Mayorista, Lista 3, Bulto, Display y Estado (activo / inactivo).'],
     ['3. Precio vacío = el producto queda sin precio en esa lista. Costo vacío = no cambia. Bulto vacío = sin bulto.'],
     ['4. Podés borrar filas de productos que no querés tocar, o columnas enteras que no querés cambiar.'],
     ['5. No agregues productos nuevos acá: los nuevos se dan de alta con el botón Nuevo.'],
@@ -525,13 +525,13 @@ function productosPlanilla() {
   const mid = 'pl' + uid();
   const o = showModal(modalHdr('Planilla de productos (Excel)') + `<div class="mb2">
     <div class="alert al-i">Bajás la planilla con todos los productos, la modificás en Excel y la volvés a subir. Trae el <b>ID</b> interno de cada producto: con ese número se encuentra el producto aunque le cambies el código.</div>
-    <div class="panel mb3"><div class="pb"><b>1. Bajar la planilla</b><div class="ss mb2">${fmtN(PAG.prods.length)} productos (activos y dados de baja), con código, nombre, categoría, costo, precios, bulto, display y estado.</div>
+    <div class="panel mb3"><div class="pb"><b>1. Bajar la planilla</b><div class="ss mb2">${fmtN(PAG.prods.length)} productos (activos y dados de baja), con código, nombre, categoría, subgrupo, costo, precios, bulto, display y estado.</div>
       <button class="btn btn-g" id="${mid}_baj"><i class="fas fa-download"></i> Bajar planilla</button></div></div>
     <div class="panel"><div class="pb"><b>2. Subir la planilla modificada</b><div class="ss mb2">Antes de aplicar vas a ver qué cambia en cada producto. Las filas con error no se aplican.</div>
       <input type="file" id="${mid}_f" accept=".xlsx,.xls,.csv" class="fi"></div></div>
     <div id="${mid}_r" class="mt3"></div></div><div class="mf"><button class="btn btn-s" onclick="closeModal(this)">Cerrar</button></div>`, 'md-xl');
   $(mid + '_baj').onclick = productosPlanillaBajar;
-  const NOM = { codigo: 'Código', nombre: 'Producto', categoria: 'Categoría', costo: 'Costo', precio_minorista: 'Minorista', precio_mayorista: 'Mayorista', precio_lista3: 'Lista 3', bulto: 'Bulto', display: 'Display', estado: 'Estado' };
+  const NOM = { codigo: 'Código', nombre: 'Producto', categoria: 'Categoría', subgrupo: 'Subgrupo', costo: 'Costo', precio_minorista: 'Minorista', precio_mayorista: 'Mayorista', precio_lista3: 'Lista 3', bulto: 'Bulto', display: 'Display', estado: 'Estado' };
   const valTxt = (k, v) => v == null || v === '' ? '—' : ['costo', 'precio_minorista', 'precio_mayorista', 'precio_lista3'].includes(k) ? fmt(v) : esc(String(v));
   $(mid + '_f').onchange = async e => {
     const f = e.target.files[0]; if (!f) return; $(mid + '_r').innerHTML = '';
