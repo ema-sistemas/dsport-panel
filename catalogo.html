@@ -130,6 +130,8 @@ footer a{color:var(--amarillo)}
 .tabs button{flex:0 0 auto;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:20px;padding:7px 16px;font-weight:800;font-size:13px;cursor:pointer;display:flex;gap:6px;align-items:center}
 .tabs button.on{background:#fff;color:var(--vino);border-color:#fff}
 @media (max-width:640px){.tabs button{flex:1;justify-content:center}}
+.subs>div{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.subs .h{padding-left:12px;border-left:3px solid var(--rojo)}
+.sbg{border:1px solid #d4d4d8;background:#fff;color:#222;border-radius:16px;padding:7px 13px;font-size:13px;font-weight:700;cursor:pointer}.sbg.on{background:var(--rojo);border-color:var(--rojo);color:#fff}
 /* DSport: talles y colores */
 .vs{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}
 .vs .vc{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #d4d4d8;cursor:pointer;padding:0}
@@ -150,7 +152,7 @@ footer a{color:var(--amarillo)}
   <div class="catsw"><button class="catn izq" id="cat_izq" aria-label="Categorías anteriores"><i class="fas fa-chevron-left"></i></button><div class="cats" id="cats"></div><button class="catn der" id="cat_der" aria-label="Más categorías"><i class="fas fa-chevron-right"></i></button></div>
 </header>
 <div class="banda" id="banda"></div>
-<main><div class="hero" id="hero" style="display:none"></div><div class="barra"><span id="cuenta"></span><select id="orden"><option value="cat">Ordenar por categoría</option><option value="menor">Menor precio</option><option value="mayor">Mayor precio</option><option value="nombre">Nombre</option></select></div><div id="lista"><div class="vacio">Cargando productos…</div></div></main>
+<main><div class="hero" id="hero" style="display:none"></div><div class="barra"><span id="cuenta"></span><select id="orden"><option value="cat">Ordenar por categoría</option><option value="menor">Menor precio</option><option value="mayor">Mayor precio</option><option value="nombre">Nombre</option></select></div><div class="subs" id="subs"></div><div id="lista"><div class="vacio">Cargando productos…</div></div></main>
 <footer id="pie"></footer>
 <a class="wafab" id="wafab" target="_blank" rel="noopener" aria-label="Consultanos por WhatsApp" title="Consultanos por WhatsApp" style="display:none"><i class="fab fa-whatsapp"></i></a>
 <button class="fab" id="fab"><i class="fas fa-cart-shopping"></i> Mi pedido <span class="n" id="fab-n">0</span></button>
@@ -172,7 +174,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const nf = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const fmt = n => '$ ' + nf.format(Number(n || 0));
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-let PROD = [], T = {}, CAT = '', CARRO = {}, CATORD = {}, VSEL = {};
+let PROD = [], T = {}, CAT = '', SUBG = '', CARRO = {}, CATORD = {}, VSEL = {};
 const catsDe = p => p.cats || [p.categoria];
 try { CARRO = JSON.parse(localStorage.getItem('gc_carro') || '{}'); } catch (e) { CARRO = {}; }
 // Lista que se está viendo: el catálogo abre siempre en Mayorista (sin usuario)
@@ -187,7 +189,7 @@ function ajustarBultos() { for (const id of Object.keys(CARRO)) { const b = bu(P
 const guardar = () => { try { localStorage.setItem('gc_carro', JSON.stringify(CARRO)); } catch (e) { } };
 
 async function cargar() {
-  const [{ data: t }, { data: p, error }, { data: ex }, { data: dsp }, { data: bim }, { data: nsa }, { data: dpb }, { data: ct2 }, { data: ppo }, { data: vrs }] = await Promise.all([sb.rpc('datos_tienda'), sb.rpc('catalogo_lista', { p_codigo: LISTA }), sb.rpc('catalogo_detalle'), sb.rpc('catalogo_display'), sb.rpc('catalogo_bajo_impacto'), sb.rpc('catalogo_no_salta'), sb.rpc('catalogo_bulto'), sb.rpc('catalogo_cat2'), sb.rpc('catalogo_precio_por'), sb.rpc('catalogo_variantes')]);
+  const [{ data: t }, { data: p, error }, { data: ex }, { data: dsp }, { data: bim }, { data: nsa }, { data: dpb }, { data: ct2 }, { data: ppo }, { data: vrs }, { data: sbg }] = await Promise.all([sb.rpc('datos_tienda'), sb.rpc('catalogo_lista', { p_codigo: LISTA }), sb.rpc('catalogo_detalle'), sb.rpc('catalogo_display'), sb.rpc('catalogo_bajo_impacto'), sb.rpc('catalogo_no_salta'), sb.rpc('catalogo_bulto'), sb.rpc('catalogo_cat2'), sb.rpc('catalogo_precio_por'), sb.rpc('catalogo_variantes'), sb.rpc('catalogo_subgrupos')]);
   if (error) { $('lista').innerHTML = '<div class="vacio">No pudimos cargar el catálogo. Probá de nuevo en un rato.</div>'; return; }
   T = t || {}; PROD = p || [];
   T.descuentos = (T.descuentos_listas || {})[LISTA] || []; // descuentos por monto de la lista que se ve
@@ -195,6 +197,7 @@ async function cargar() {
   const r2f = n => Math.round(Number(n) * 100) / 100;
   PROD.forEach(x => { if (x.muestra_iva_aparte) { const k = 1 + Number(x.iva_pct) / 100; x.precio = r2f(Number(x.precio) * k); if (x.precio_anterior) x.precio_anterior = r2f(Number(x.precio_anterior) * k); x.muestra_iva_aparte = false; } });
   const D = new Map((dsp || []).map(x => [x.producto_id, x.display])); const BI = new Set((bim || []).map(x => x.producto_id)); const NS = new Set((nsa || []).map(x => x.producto_id)); const DPB = new Map((dpb || []).map(x => [x.producto_id, x.displays_por_bulto])); const C2 = new Map((ct2 || []).map(x => [x.producto_id, x])); const PPO = new Map((ppo || []).map(x => [x.producto_id, x.texto])); CATORD = {}; PROD.forEach(q => { q.precio_por = PPO.get(q.producto_id) || null; const c2 = C2.get(q.producto_id); q.cats = [q.categoria]; CATORD[q.categoria] = q.categoria_orden; if (c2 && c2.categoria !== q.categoria) { q.cats.push(c2.categoria); CATORD[c2.categoria] = c2.categoria_orden; } q.displays_por_bulto = DPB.get(q.producto_id) || null; q.display = D.get(q.producto_id) || null; q.bajo_impacto = BI.has(q.producto_id); q.no_salta = NS.has(q.producto_id); });
+  const SG = new Map((sbg || []).map(x => [x.producto_id, x])); PROD.forEach(q => { q.sg = SG.get(q.producto_id) || null; });
   const VR = new Map((vrs || []).map(x => [x.producto_id, x])); PROD.forEach(q => { const v = VR.get(q.producto_id); if (v) { q.modelo = v.modelo_codigo; q.talle = v.talle; q.talle_orden = v.talle_orden ?? 0; q.color = v.color; q.color_hex = v.color_hex; } });
   const X = new Map((ex || []).map(x => [x.producto_id, x])); PROD.forEach(q => { const x = X.get(q.producto_id); if (x) { q.video_url = x.video_url; q.info_adicional = x.info_adicional; } });
   heroArmar();
@@ -206,7 +209,7 @@ async function cargar() {
   PROD.sort((a, b) => a.categoria_orden - b.categoria_orden || a.categoria.localeCompare(b.categoria));
   const cats = [...new Set(PROD.flatMap(catsDe))].sort((a, b) => (CATORD[a] ?? 999) - (CATORD[b] ?? 999) || a.localeCompare(b));
   $('cats').innerHTML = `<span class="cat ${!CAT ? 'on' : ''}" data-c="">Todo</span>` + (PROD.some(x => x.es_oferta) ? '<span class="cat" data-c="__of">🔥 Ofertas</span>' : '') + cats.map(c => `<span class="cat ${CAT === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</span>`).join('');
-  document.querySelectorAll('.cat').forEach(c => c.onclick = () => { CAT = c.dataset.c; document.querySelectorAll('.cat').forEach(x => x.classList.toggle('on', x === c)); pintar(); if (CAT) visita('categoria', { categoria: CAT === '__of' ? 'Ofertas' : CAT }); });
+  document.querySelectorAll('.cat').forEach(c => c.onclick = () => { CAT = c.dataset.c; SUBG = ''; document.querySelectorAll('.cat').forEach(x => x.classList.toggle('on', x === c)); pintar(); if (CAT) visita('categoria', { categoria: CAT === '__of' ? 'Ofertas' : CAT }); });
   { const n = String(T.whatsapp || '').replace(/\D/g, ''), w = $('wafab'); if (n && w) { w.href = 'https://wa.me/' + n + '?text=' + encodeURIComponent('¡Hola! 👋 Estoy visitando la página web de DSport y quisiera realizar una consulta. ¿Podrían ayudarme?'); w.dataset.ok = '1'; w.style.display = $('fab').style.display === 'none' ? 'none' : ''; } }
   $('pie').innerHTML = `<b>${esc(T.nombre)}</b>${T.direccion ? ' · ' + esc(T.direccion) : ''}${T.horarios ? '<br>' + esc(T.horarios) : ''}${T.whatsapp ? `<br>WhatsApp: <a href="https://wa.me/${String(T.whatsapp).replace(/\D/g, '')}" target="_blank">${esc(T.whatsapp)}</a>` : ''}${T.instagram ? ` · <a href="https://instagram.com/${esc(String(T.instagram).replace('@', ''))}" target="_blank">Instagram</a>` : ''}<br><a href="como-pedir.html">¿Cómo hago mi pedido?</a><br><small>Precios sujetos a stock.</small>`;
   pintar(); pintarCarro();
@@ -238,14 +241,28 @@ function selVariantes(p) {
   const ht = talles.length ? `<div class="vs">${talles.map(x => `<button class="vt${x.producto_id === p.producto_id ? ' on' : ''}${x.sin_stock ? ' ag' : ''}" title="${x.sin_stock ? 'Sin stock' : 'Talle ' + esc(x.talle)}" data-vid="${x.producto_id}">${esc(x.talle)}</button>`).join('')}</div>` : '';
   return hc + ht + `<div class="vsel">${[p.color, p.talle ? 'Talle ' + p.talle : ''].filter(Boolean).map(esc).join(' · ')}</div>`;
 }
+// Subgrupos de la categoría que se está viendo (Ej: Body pump → Bandas elásticas → Circulares)
+const claveSub = (g, s) => g + (s ? ' › ' + s : '');
+const enSub = (p, k) => !!p.sg && (p.sg.grupo === k || claveSub(p.sg.grupo, p.sg.subgrupo) === k);
+function subsHtml() {
+  if (!CAT || CAT === '__of') return '';
+  const l = PROD.filter(p => p.categoria === CAT && p.sg).map(p => p.sg); if (!l.length) return '';
+  const ord = (a, b, k, n) => (a[k] - b[k]) || String(a[n]).localeCompare(String(b[n]));
+  const unicos = (xs, n) => [...new Map(xs.map(x => [x[n], x])).values()];
+  const b = (k, t) => `<button class="sbg${SUBG === k ? ' on' : ''}" data-sub="${esc(k)}">${esc(t)}</button>`;
+  const g = SUBG.split(' › ')[0]; const hijos = unicos(l.filter(x => x.grupo === g && x.subgrupo), 'subgrupo').sort((a, c) => ord(a, c, 'suborden', 'subgrupo'));
+  return '<div>' + b('', 'Todo ' + CAT) + unicos(l, 'grupo').sort((a, c) => ord(a, c, 'orden', 'grupo')).map(x => `<button class="sbg${g === x.grupo ? ' on' : ''}" data-sub="${esc(x.grupo)}">${esc(x.grupo)}</button>`).join('') + '</div>'
+    + (hijos.length ? '<div class="h">' + hijos.map(x => b(claveSub(g, x.subgrupo), x.subgrupo)).join('') + '</div>' : '');
+}
 function pintar() {
   const q = norm($('q').value); const o = $('orden').value;
-  let l = PROD.filter(p => (!CAT || (CAT === '__of' ? p.es_oferta : catsDe(p).includes(CAT))) && (!q || norm(p.nombre + ' ' + p.codigo + ' ' + catsDe(p).join(' ') + ' ' + (p.descripcion || '')).includes(q)));
+  let l = PROD.filter(p => (!CAT || (CAT === '__of' ? p.es_oferta : catsDe(p).includes(CAT))) && (!SUBG || (p.categoria === CAT && enSub(p, SUBG))) && (!q || norm(p.nombre + ' ' + p.codigo + ' ' + catsDe(p).join(' ') + ' ' + (p.sg ? p.sg.grupo + ' ' + (p.sg.subgrupo || '') : '') + ' ' + (p.descripcion || '')).includes(q)));
   if (o === 'menor') l.sort((a, b) => a.precio - b.precio); else if (o === 'mayor') l.sort((a, b) => b.precio - a.precio); else if (o === 'nombre') l.sort((a, b) => a.nombre.localeCompare(b.nombre));
   else l.sort((a, b) => a.categoria_orden - b.categoria_orden || a.categoria.localeCompare(b.categoria) || (b.destacado - a.destacado) || a.nombre.localeCompare(b.nombre));
   l = agruparModelos(l);
   $('hero').style.display = !CAT && !q && $('hero').innerHTML ? '' : 'none';
   $('cuenta').textContent = l.length + ' productos';
+  $('subs').innerHTML = subsHtml();
   if (!l.length) { $('lista').innerHTML = '<div class="vacio">No encontramos productos con esa búsqueda.</div>'; return; }
   const card = p => `<div class="card${p.no_salta ? ' ns' : ''}"${p.modelo ? ` data-mod="${esc(p.modelo)}"` : ''}><div class="ph">${foto(p)}</div><div class="bd">${p.es_oferta ? '<span class="b-of">Oferta</span>' : ''}${p.es_nuevo ? '<span class="b-nu">Nuevo</span>' : ''}${p.bajo_impacto ? '<span class="b-bi">Bajo impacto</span>' : ''}${p.es_outlet ? '<span class="b-ou">Outlet</span>' : ''}${p.sin_stock ? '<span class="b-ss">Sin stock</span>' : ''}</div>
     <div class="info"><div class="nom">${esc(p.modelo ? nomModelo(p) : p.nombre)}</div><div class="cod">${esc(p.codigo)}</div>${selVariantes(p)}${p.no_salta ? '<div class="ns-txt ns-card"><i class="fas fa-triangle-exclamation"></i> No disponible en Salta</div>' : ''}${p.precio_anterior ? `<div class="ant">${fmt(p.precio_anterior)}</div>` : ''}${precioPor(p)}<div class="pr">${fmt(p.precio)}</div>${infoBulto(p)}${p.video_url || p.info_adicional || p.descripcion ? `<button class="mas" data-f="${p.producto_id}"><i class="fas fa-${p.video_url ? 'circle-play' : 'circle-info'}"></i>Ver más${p.video_url ? ' · video' : ''}</button>` : ''}
@@ -256,6 +273,7 @@ function pintar() {
   if (!CAT && !q && o === 'cat') { const g = {}; l.forEach(p => catsDe(p).forEach(c => (g[c] = g[c] || []).push(p))); $('lista').innerHTML = Object.keys(g).sort((a, b) => (CATORD[a] ?? 999) - (CATORD[b] ?? 999) || a.localeCompare(b)).map(c => `<h2>${esc(c)} ${shc(c)}</h2><div class="grid">${g[c].map(card).join('')}</div>`).join(''); }
   else $('lista').innerHTML = (CAT && !q ? `<h2>${CAT === '__of' ? '🔥 Ofertas' : esc(CAT)} ${shc(CAT)}</h2>` : '') + `<div class="grid">${l.map(card).join('')}</div>`;
 }
+$('subs').onclick = e => { const b = e.target.closest('[data-sub]'); if (b) { SUBG = b.dataset.sub; pintar(); } };
 $('lista').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.vid) { const id = Number(b.dataset.vid); const p = PROD.find(x => x.producto_id === id); const cd = b.closest('.card'); if (p && cd && CARD) { VSEL[p.modelo] = id; cd.outerHTML = CARD(p); } return; }

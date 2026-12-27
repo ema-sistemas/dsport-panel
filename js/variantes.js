@@ -61,28 +61,31 @@ function modeloNuevo() {
     <div class="fr"><div class="fg"><label class="fl req">Código del modelo</label><input id="${mid}_c" class="fi mono" placeholder="Ej: REM01" style="text-transform:uppercase"></div>
     <div class="fg"><label class="fl req">Nombre</label><input id="${mid}_n" class="fi" placeholder="Ej: Remera Dry-Fit hombre"></div>
     <div class="fg"><label class="fl req">Categoría</label><select id="${mid}_cat" class="fs"><option value="">Elegí…</option>${OPC.categorias().map(o => `<option value="${o[0]}">${esc(o[1])}</option>`).join('')}</select></div>
+    <div class="fg"><label class="fl">Subgrupo (opcional)</label><select id="${mid}_sub" class="fs"></select></div>
     <div class="fg"><label class="fl">IVA</label><select id="${mid}_iva" class="fs">${OPC.alicuotas().map(o => `<option value="${o[0]}">${esc(o[1])}</option>`).join('')}</select></div>
     <div class="fg"><label class="fl">Precio minorista (final)</label><input id="${mid}_pmin" type="number" step="any" class="fi mono"></div>
     <div class="fg"><label class="fl">Precio mayorista (final)</label><input id="${mid}_pmay" type="number" step="any" class="fi mono"></div>
     <div class="fg"><label class="fl">Costo del proveedor (sin IVA)</label><input id="${mid}_cos" type="number" step="any" class="fi mono"></div>
     <div class="fg"><label class="fl">Descripción (catálogo)</label><input id="${mid}_d" class="fi" placeholder="Opcional"></div></div>
+    <div class="fg"><label class="fl">Rubros de la tienda (solapa donde aparece)</label>${chipsHtml(SEC.filter(s => s.estado === 'activa'), 'chr', false)}</div>
     <div class="fg"><label class="fl">Colores</label>${chipsHtml(VAR.colores, 'chc', true)}</div>
     <div class="fg"><label class="fl">Talles</label>${chipsHtml(VAR.talles, 'cht', false)}</div>
     <div id="${mid}_r" class="alert al-w" style="margin-top:10px">Elegí colores y/o talles.</div></div>
     <div class="mf"><button class="btn btn-s" onclick="closeModal(this)">Cancelar</button><button class="btn btn-p" id="${mid}_ok"><i class="fas fa-wand-magic-sparkles"></i> Crear artículos</button></div>`, 'md-lg');
   const sel = cls => [...o.querySelectorAll('.' + cls + ' input:checked')].map(i => Number(i.value));
+  subgrupoEnlazar($(mid + '_cat'), $(mid + '_sub'));
   const resumen = () => {
     const c = sel('chc'), t = sel('cht'); const n = (c.length || t.length) ? (c.length || 1) * (t.length || 1) : 0;
-    o.querySelectorAll('.chc,.cht').forEach(l => { const on = l.querySelector('input').checked; l.style.background = on ? 'var(--amarillo2)' : '#fff'; l.style.borderColor = on ? 'var(--rojo)' : 'var(--border)'; });
+    o.querySelectorAll('.chc,.cht,.chr').forEach(l => { const on = l.querySelector('input').checked; l.style.background = on ? 'var(--amarillo2)' : '#fff'; l.style.borderColor = on ? 'var(--rojo)' : 'var(--border)'; });
     const cod = (val(mid + '_c') || 'MODELO').toUpperCase();
     const ej = n ? cod + (c.length ? '-' + VAR.colores.find(x => x.id === c[0]).codigo : '') + (t.length ? '-' + VAR.talles.find(x => x.id === t[0]).nombre.toUpperCase().replace(/\s/g, '') : '') : '';
-    $(mid + '_r').innerHTML = n ? `Se van a crear hasta <b>${n}</b> artículos (${c.length || 'sin'} color${c.length === 1 ? '' : 'es'} × ${t.length || 'sin'} talle${t.length === 1 ? '' : 's'}). Ejemplo: <b class="mono">${esc(ej)}</b>` : 'Elegí colores y/o talles.';
-    $(mid + '_r').className = 'alert ' + (n ? 'al-g' : 'al-w');
+    $(mid + '_r').innerHTML = n ? `Se van a crear hasta <b>${n}</b> artículos (${c.length || 'sin'} color${c.length === 1 ? '' : 'es'} × ${t.length || 'sin'} talle${t.length === 1 ? '' : 's'}). Ejemplo: <b class="mono">${esc(ej)}</b>${sel('chr').length ? '' : '<br><b>Falta tildar el rubro:</b> sin rubro, el producto no aparece en ninguna solapa de la tienda (solo en “Todo”).'}` : 'Elegí colores y/o talles.';
+    $(mid + '_r').className = 'alert ' + (n && sel('chr').length ? 'al-g' : 'al-w');
   };
   o.addEventListener('change', resumen); $(mid + '_c').addEventListener('input', resumen);
   $(mid + '_ok').onclick = async () => {
     const c = sel('chc'), t = sel('cht');
-    const p = { modelo_codigo: (val(mid + '_c') || '').toUpperCase().trim(), nombre: val(mid + '_n'), categoria_id: Number($(mid + '_cat').value) || null, alicuota_iva_id: Number($(mid + '_iva').value) || 1,
+    const p = { modelo_codigo: (val(mid + '_c') || '').toUpperCase().trim(), nombre: val(mid + '_n'), categoria_id: Number($(mid + '_cat').value) || null, subgrupo_id: Number($(mid + '_sub').value) || null, secciones: sel('chr'), alicuota_iva_id: Number($(mid + '_iva').value) || 1,
       precio_minorista: numIn(mid + '_pmin'), precio_mayorista: numIn(mid + '_pmay'), costo: numIn(mid + '_cos'), descripcion: val(mid + '_d') || null, unidad_id: 1, controla_stock: true, colores: c, talles: t };
     if (!p.modelo_codigo) return toast('Indicá el código del modelo.', 'r');
     if (!p.nombre) return toast('Indicá el nombre.', 'r');

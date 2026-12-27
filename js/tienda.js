@@ -49,7 +49,7 @@ abmEditar = function (clave, id) {
   const kf = CAMPOS_PRODUCTO.findIndex(c => c.k === 'fotos');
   CAMPOS_PRODUCTO.splice(kf < 0 ? CAMPOS_PRODUCTO.length : kf + 1, 0,
     { k: '_fotos_color', l: 'Usar estas fotos en todos los talles del mismo color', t: 'bool', def: true, ancho: 1, dueno: 1, ayuda: 'Subís la foto una vez y queda en S, M, L… del mismo color.' },
-    { k: '_copiar_modelo', l: 'Aplicar descripción, video, rubros de la tienda, "Para", categoría y etiquetas (nuevo, destacado, outlet) a todos los talles y colores del modelo', t: 'bool', def: true, ancho: 1, dueno: 1 });
+    { k: '_copiar_modelo', l: 'Aplicar descripción, video, rubros de la tienda, "Para", categoría, subgrupo y etiquetas (nuevo, destacado, outlet) a todos los talles y colores del modelo', t: 'bool', def: true, ancho: 1, dueno: 1 });
 })();
 const _formHtmlTienda = formHtml;
 formHtml = function (campos, v = {}, pref = 'fm') {
@@ -80,7 +80,7 @@ rpc = async function (fn, args = {}, op) {
   if (fn === 'guardar_producto' && args && args.p && ('_copiar_modelo' in args.p || '_fotos_color' in args.p)) {
     const f = { copiar: !!args.p._copiar_modelo, fotos: !!args.p._fotos_color }; delete args.p._copiar_modelo; delete args.p._fotos_color;
     const id = await _rpcTienda(fn, args, op); TIENDA_FLAGS = { ...f, id };
-    if (f.copiar) { const n = await _rpcTienda('copiar_a_modelo', { p_producto: id, p_campos: ['descripcion', 'info_adicional', 'video_url', 'categoria_id', 'categoria2_id', 'secciones', 'genero', 'es_nuevo', 'destacado', 'es_outlet', 'envio_por_correo'] }); if (n) toast(`Datos copiados a ${n} artículo${n === 1 ? '' : 's'} más del modelo.`, 'b', 4000); }
+    if (f.copiar) { const n = await _rpcTienda('copiar_a_modelo', { p_producto: id, p_campos: ['descripcion', 'info_adicional', 'video_url', 'categoria_id', 'categoria2_id', 'subgrupo_id', 'secciones', 'genero', 'es_nuevo', 'destacado', 'es_outlet', 'envio_por_correo'] }); if (n) toast(`Datos copiados a ${n} artículo${n === 1 ? '' : 's'} más del modelo.`, 'b', 4000); }
     return id;
   }
   if (fn === 'guardar_fotos_producto' && TIENDA_FLAGS && TIENDA_FLAGS.fotos && TIENDA_FLAGS.id === args.p_producto) {
@@ -114,14 +114,34 @@ function importarLeer(wb, archivos) {
   const hoja = n => { const ws = wb.Sheets[n]; if (!ws) return null; return XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, blankrows: false }).slice(1).filter(r => r.some(c => S(c))); };
   const hp = hoja('Productos'); if (!hp) throw new Error('El archivo no tiene la hoja "Productos". Usá la Planilla de carga de productos DSport.');
   const cats = (hoja('Categorías') || hoja('Rubros') || []).map(r => S(r[0])).filter(Boolean);
-  const catsDb = (M.categorias || []).map(c => c.nombre.toLowerCase());
+  const catsDb = (M.categorias || []).map(c => c.nombre);
+  // las categorías y los subgrupos se comparan sin importar mayúsculas ni tildes (NATACION = Natación), igual que en la base
+  const igual = (a, b) => norm(a).replace(/\s+/g, ' ').trim() === norm(b).replace(/\s+/g, ' ').trim();
+  const hayCat = n => cats.some(c => igual(c, n)) || catsDb.some(c => igual(c, n));
+  // Subgrupos: los del sistema más los de la hoja Subgrupos (Categoría | Subgrupo | Adentro de | Orden)
+  const subs = SUB.filter(subActivo).map(s => ({ categoria: s.categoria, nombre: s.nombre, padre: s.padre }));
+  const subsHoja = [], subsMal = [];
+  (hoja('Subgrupos') || []).filter(r => S(r[1])).map(r => ({ categoria: S(r[0]), nombre: S(r[1]), dentro_de: S(r[2]) || null, orden: Math.trunc(Number(r[3]) || 0) }))
+    .sort((a, b) => !!a.dentro_de - !!b.dentro_de).forEach(g => {
+      if (!hayCat(g.categoria)) return subsMal.push(`${g.nombre} (la categoría "${g.categoria}" no existe)`);
+      if (g.dentro_de && !subs.some(x => igual(x.categoria, g.categoria) && !x.padre && igual(x.nombre, g.dentro_de))) return subsMal.push(`${g.nombre} (no existe "${g.dentro_de}" en ${g.categoria})`);
+      subsHoja.push(g); subs.push({ categoria: g.categoria, nombre: g.nombre, padre: g.dentro_de });
+    });
+  const haySub = (cat, txt) => { const t = txt.split(/[>›]/).map(x => x.trim()); const l = subs.filter(x => igual(x.categoria, cat));
+    if (t.length > 2) return false; if (t.length === 2) return l.some(x => x.padre && igual(x.padre, t[0]) && igual(x.nombre, t[1]));
+    return l.some(x => !x.padre && igual(x.nombre, t[0])) || new Set(l.filter(x => igual(x.nombre, t[0])).map(x => norm(x.padre))).size === 1; };
+  // la columna Subgrupo va después de Video; las planillas de antes, que no la tienen, se importan igual
+  const titulos = (XLSX.utils.sheet_to_json(wb.Sheets.Productos, { header: 1, defval: null })[0] || []).map(t => norm(S(t)));
+  const iSub = titulos.findIndex((t, i) => i > 22 && t.startsWith('subgrupo'));
   const provs = (hoja('Proveedores') || []).filter(r => S(r[0])).map(r => ({ razon_social: S(r[0]), cuit: S(r[1]) || null, telefono: S(r[2]) || null, email: S(r[3]) || null, direccion: S(r[4]) || null, plazo_pago_dias: Math.trunc(N(r[5]) || 0), notas: S(r[6]) || null }));
   const provsDb = (M.proveedores || []).map(p => (p.razon_social || p.nombre || '').toLowerCase());
   const colores = {}; (hoja('Colores') || []).forEach(r => { if (S(r[0])) colores[S(r[0]).toLowerCase()] = { nombre: S(r[0]), codigo: S(r[1]).toUpperCase(), hex: S(r[2]) || null }; });
   (VAR.colores || []).forEach(c => { colores[c.nombre.toLowerCase()] = colores[c.nombre.toLowerCase()] || { nombre: c.nombre, codigo: c.codigo, hex: c.hex }; });
   const talles = {}; (hoja('Talles') || []).forEach(r => { if (S(r[0])) talles[S(r[0]).toLowerCase()] = { nombre: S(r[0]), orden: Math.trunc(N(r[1]) || 0) }; });
   (VAR.talles || []).forEach(t => { talles[t.nombre.toLowerCase()] = talles[t.nombre.toLowerCase()] || { nombre: t.nombre, orden: t.orden }; });
-  const secs = SEC.filter(s => s.estado === 'activa').map(s => s.nombre.toLowerCase());
+  // rubros: vale el nombre de ahora y también el que tenía antes de renombrarlo (Training = Entrenamiento)
+  const secsAct = SEC.filter(s => s.estado === 'activa');
+  const rubroDe = x => secsAct.find(s => igual(s.nombre, x)) || secsAct.find(s => (s.nombres_anteriores || []).some(n => igual(n, x)));
   const errores = [], avisos = [], filas = [];
   hp.forEach((r, k) => {
     const fila = k + 2; r = r.concat(Array(23).fill(null));
@@ -129,7 +149,8 @@ function importarLeer(wb, archivos) {
     const e = []; const mod = S(r[0]).toUpperCase().replace(/\s/g, ''), nom = S(r[1]), rub = S(r[2]), col = S(r[3]), tal = S(r[4]);
     if (!mod) e.push('falta el código del modelo'); else if (!/^[A-Z0-9][A-Z0-9._/-]*$/.test(mod)) e.push('el código del modelo tiene caracteres no permitidos (solo letras, números, punto, guion o barra)');
     if (!nom) e.push('falta el nombre');
-    if (!rub) e.push('falta la categoría'); else if (!cats.some(c => c.toLowerCase() === rub.toLowerCase()) && !catsDb.includes(rub.toLowerCase())) e.push(`la categoría "${rub}" no está en la hoja Categorías`);
+    if (!rub) e.push('falta la categoría'); else if (!hayCat(rub)) e.push(`la categoría "${rub}" no está en la hoja Categorías`);
+    const subg = iSub < 0 ? '' : S(r[iSub]); if (subg && rub && !haySub(rub, subg)) e.push(`el subgrupo "${subg}" no existe en la categoría "${rub}" (agregalo en la hoja Subgrupos o en Maestros → Subgrupos)`);
     if (col && !colores[col.toLowerCase()]) e.push(`el color "${col}" no está en la hoja Colores`);
     if (tal && !talles[tal.toLowerCase()]) e.push(`el talle "${tal}" no está en la hoja Talles`);
     let cos = null, pmin = null, pmay = null, iva = null, st = null;
@@ -139,29 +160,34 @@ function importarLeer(wb, archivos) {
     if (st != null && (st < 0 || !Number.isInteger(st))) e.push('el stock inicial tiene que ser un número entero, sin negativos');
     const prov = S(r[7]); if (prov && !provs.some(p => p.razon_social.toLowerCase() === prov.toLowerCase()) && !provsDb.includes(prov.toLowerCase())) e.push(`el proveedor "${prov}" no está en la hoja Proveedores`);
     const sec = S(r[20]).split(/[,;]/).map(x => x.trim()).filter(Boolean);
-    sec.forEach(x => { if (!secs.includes(x.toLowerCase())) e.push(`el rubro de la tienda "${x}" no existe (cargalo en Maestros → Rubros de la tienda)`); });
+    sec.forEach(x => { if (!rubroDe(x)) e.push(`el rubro de la tienda "${x}" no existe (cargalo en Maestros → Rubros de la tienda)`); });
     const gen = S(r[21]); const genOk = { mujer: 'Mujer', hombre: 'Hombre', unisex: 'Unisex', 'niños': 'Niños', ninos: 'Niños' }[gen.toLowerCase()];
     if (gen && !genOk) e.push('"Para" tiene que ser Mujer, Hombre, Unisex o Niños');
     const video = S(r[22]); if (video && !ytId(video)) e.push('el video tiene que ser un link de YouTube (ej: https://www.youtube.com/watch?v=...)');
     const c = col ? colores[col.toLowerCase()] : null, t = tal ? talles[tal.toLowerCase()] : null;
     const codigo = mod + (c ? '-' + c.codigo : '') + (t ? '-' + t.nombre.toUpperCase().replace(/\s/g, '') : '');
     if (e.length) { errores.push({ fila, codigo, errores: e }); return; }
-    filas.push({ fila, codigo, nombre: nom + (c ? ' · ' + c.nombre : '') + (t ? ' · ' + t.nombre : ''), modelo: mod, nombre_modelo: nom, rubro: rub, color: c ? c.nombre : null, talle: t ? t.nombre : null,
+    filas.push({ fila, codigo, nombre: nom + (c ? ' · ' + c.nombre : '') + (t ? ' · ' + t.nombre : ''), modelo: mod, nombre_modelo: nom, rubro: rub, subgrupo: subg || null, color: c ? c.nombre : null, talle: t ? t.nombre : null,
       descripcion: S(r[6]) || null, proveedor: prov || null, costo: cos, pmin, pmay, iva: { 21: 1, 10.5: 2, 0: 3 }[iva == null ? 21 : iva], stock: Math.trunc(st || 0), barras: S(r[13]) || null,
-      nuevo: IMP.sn(r[14]), destacado: IMP.sn(r[15]), outlet: IMP.sn(r[16]), fotos: [r[17], r[18], r[19]].map(S).filter(Boolean), secciones: sec, genero: genOk || null, video: video || null });
+      nuevo: IMP.sn(r[14]), destacado: IMP.sn(r[15]), outlet: IMP.sn(r[16]), fotos: [r[17], r[18], r[19]].map(S).filter(Boolean), secciones: [...new Set(sec.map(x => rubroDe(x).nombre))], genero: genOk || null, video: video || null });
   });
   const vistos = {}; filas.forEach(f => { if (vistos[f.codigo]) errores.push({ fila: f.fila, codigo: f.codigo, errores: [`código repetido (también en la fila ${vistos[f.codigo]})`] }); else vistos[f.codigo] = f.fila; });
-  const mods = {}; filas.forEach(f => { const m = mods[f.modelo] = mods[f.modelo] || f; if (m !== f && (m.nombre_modelo !== f.nombre_modelo || m.rubro.toLowerCase() !== f.rubro.toLowerCase())) errores.push({ fila: f.fila, codigo: f.codigo, errores: [`el modelo ${f.modelo} tiene otro nombre o categoría en la fila ${m.fila}`] }); });
+  const mods = {}; filas.forEach(f => { const m = mods[f.modelo] = mods[f.modelo] || f; if (m !== f && (m.nombre_modelo !== f.nombre_modelo || !igual(m.rubro, f.rubro))) errores.push({ fila: f.fila, codigo: f.codigo, errores: [`el modelo ${f.modelo} tiene otro nombre o categoría en la fila ${m.fila}`] }); });
   const malas = new Set(errores.map(x => x.fila)); const ok = filas.filter(f => !malas.has(f.fila));
   ok.forEach(f => { if (!f.fotos.length) { const o = ok.find(g => g.modelo === f.modelo && g.color === f.color && g.fotos.length); if (o) f.fotos = o.fotos; } });
   // el video es del modelo: alcanza con ponerlo en una fila
   ok.forEach(f => { if (!f.video) { const o = ok.find(g => g.modelo === f.modelo && g.video); if (o) f.video = o.video; } });
+  // el subgrupo también es del modelo
+  ok.forEach(f => { if (!f.subgrupo) { const o = ok.find(g => g.modelo === f.modelo && g.subgrupo); if (o) f.subgrupo = o.subgrupo; } });
+  if (subsMal.length) avisos.push(`Hoja Subgrupos, no se crean: ${subsMal.slice(0, 8).join('; ')}${subsMal.length > 8 ? '…' : ''}.`);
+  const sinRubro = [...new Set(ok.filter(f => !f.secciones.length && !ok.some(g => g.modelo === f.modelo && g.secciones.length)).map(f => f.modelo))];
+  if (sinRubro.length) avisos.push(`Sin rubro de la tienda: ${sinRubro.slice(0, 10).join(', ')}${sinRubro.length > 10 ? '…' : ''}. Se cargan igual, pero no aparecen en ninguna solapa del menú (solo en "Todo").`);
   // fotos por nombre de archivo: tienen que estar entre los archivos elegidos
   const porNombre = {}; (archivos || []).forEach(a => { porNombre[a.name.toLowerCase()] = a; porNombre[a.name.toLowerCase().replace(/\.[^.]+$/, '')] = a; });
   const faltan = new Set();
   ok.forEach(f => { f.fotos = f.fotos.filter(u => { if (/^https:\/\//i.test(u)) return true; if (porNombre[u.toLowerCase()] || porNombre[u.toLowerCase().replace(/\.[^.]+$/, '')]) return true; faltan.add(u); return false; }); });
   if (faltan.size) avisos.push(`No elegiste ${faltan.size === 1 ? 'la foto' : 'estas fotos'}: ${[...faltan].slice(0, 12).join(', ')}${faltan.size > 12 ? '…' : ''}. Esos artículos se cargan sin esa foto (después se la podés subir desde la ficha).`);
-  const payload = { rubros: cats.map((n, i) => ({ nombre: n, orden: (i + 1) * 10 })), proveedores: provs, colores_nuevos: Object.values(colores), talles_nuevos: Object.values(talles), filas: ok };
+  const payload = { rubros: cats.map((n, i) => ({ nombre: n, orden: (i + 1) * 10 })), subgrupos: subsHoja, proveedores: provs, colores_nuevos: Object.values(colores), talles_nuevos: Object.values(talles), filas: ok };
   return { payload, errores, avisos, porNombre };
 }
 function importarPlanilla() {
@@ -199,9 +225,9 @@ function importarPlanilla() {
       if (r.error) { res.innerHTML = h + `<div class="alert al-r">La prueba en el sistema dio error: ${esc(r.error)}</div>`; b.disabled = false; return; }
       const x = r.ok; const nuevos = x.articulos;
       h = `<div class="alert ${nuevos ? 'al-g' : 'al-w'}"><b>Se van a cargar ${nuevos} artículo${nuevos === 1 ? '' : 's'}</b> de ${x.modelos} modelo${x.modelos === 1 ? '' : 's'}, con ${x.fotos} foto${x.fotos === 1 ? '' : 's'} y ${fmtN(x.unidades_stock)} unidades de stock inicial.`
-        + (x.categorias_nuevas ? ` Se crean ${x.categorias_nuevas} categoría${x.categorias_nuevas === 1 ? '' : 's'} nueva${x.categorias_nuevas === 1 ? '' : 's'}.` : '') + (x.proveedores_nuevos ? ` Se crean ${x.proveedores_nuevos} proveedor${x.proveedores_nuevos === 1 ? '' : 'es'} nuevo${x.proveedores_nuevos === 1 ? '' : 's'}.` : '')
+        + (x.subgrupos_nuevos ? ` Se crean ${x.subgrupos_nuevos} subgrupo${x.subgrupos_nuevos === 1 ? '' : 's'} nuevo${x.subgrupos_nuevos === 1 ? '' : 's'}.` : '') + (x.categorias_nuevas ? ` Se crean ${x.categorias_nuevas} categoría${x.categorias_nuevas === 1 ? '' : 's'} nueva${x.categorias_nuevas === 1 ? '' : 's'}.` : '') + (x.proveedores_nuevos ? ` Se crean ${x.proveedores_nuevos} proveedor${x.proveedores_nuevos === 1 ? '' : 'es'} nuevo${x.proveedores_nuevos === 1 ? '' : 's'}.` : '')
         + (x.ya_existian.length ? `<br>Ya existían y <b>no se tocan</b>: ${x.ya_existian.length} (${esc(x.ya_existian.slice(0, 8).join(', '))}${x.ya_existian.length > 8 ? '…' : ''}).` : '') + '</div>' + h;
-      h += `<div class="panel"><table><thead><tr><th>Fila</th><th>Código</th><th>Artículo</th><th>Categoría</th><th>Rubros tienda</th><th class="tr">Precio</th><th class="tr">Stock</th><th class="tr">Fotos</th><th>Video</th></tr></thead><tbody>${payload.filas.slice(0, 60).map(f => `<tr><td>${f.fila}</td><td class="mono">${esc(f.codigo)}${x.ya_existian.includes(f.codigo) ? ' <span class="badge ba">ya existe</span>' : ''}</td><td>${esc(f.nombre)}</td><td>${esc(f.rubro)}</td><td>${esc(f.secciones.join(', '))}</td><td class="tr mono">${fmt(f.pmin)}</td><td class="tr mono">${f.stock}</td><td class="tr">${f.fotos.length}</td><td>${f.video ? '<i class="fas fa-circle-play" style="color:#c00"></i> sí' : ''}</td></tr>`).join('')}</tbody></table>${payload.filas.length > 60 ? `<div class="ss" style="padding:8px">…y ${payload.filas.length - 60} filas más.</div>` : ''}</div>`;
+      h += `<div class="panel"><table><thead><tr><th>Fila</th><th>Código</th><th>Artículo</th><th>Categoría</th><th>Subgrupo</th><th>Rubros tienda</th><th class="tr">Precio</th><th class="tr">Stock</th><th class="tr">Fotos</th><th>Video</th></tr></thead><tbody>${payload.filas.slice(0, 60).map(f => `<tr><td>${f.fila}</td><td class="mono">${esc(f.codigo)}${x.ya_existian.includes(f.codigo) ? ' <span class="badge ba">ya existe</span>' : ''}</td><td>${esc(f.nombre)}</td><td>${esc(f.rubro)}</td><td>${esc(f.subgrupo || '')}</td><td>${esc(f.secciones.join(', '))}</td><td class="tr mono">${fmt(f.pmin)}</td><td class="tr mono">${f.stock}</td><td class="tr">${f.fotos.length}</td><td>${f.video ? '<i class="fas fa-circle-play" style="color:#c00"></i> sí' : ''}</td></tr>`).join('')}</tbody></table>${payload.filas.length > 60 ? `<div class="ss" style="padding:8px">…y ${payload.filas.length - 60} filas más.</div>` : ''}</div>`;
       res.innerHTML = h; $(mid + '_ok').disabled = !nuevos;
     } catch (e) { res.innerHTML = `<div class="alert al-r">No se pudo leer la planilla: ${esc(e.message || e)}</div>`; }
     b.disabled = false;
