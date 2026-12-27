@@ -145,10 +145,10 @@ grant execute on function public.guardar_fotos_color(bigint, text[]) to authenti
 grant execute on function public.tienda_catalogo() to anon, authenticated;
 
 insert into public.secciones_tienda (nombre, lema, bajada, detalle, foto_url, orden) values
- ('Running', 'Corré tu ciudad', 'Remeras que secan rápido, calzas que no rozan y capas livianas para entrenar todo el año.', '5K · 10K · 21K · 42K', 'https://ema-data-analytics.github.io/dsport-panel/plantillas/fotos/run2.jpg', 10),
- ('Trail', 'Más allá del asfalto', 'Ropa técnica para subir, bajar y volver: capas que abrigan, cortan el viento y respiran.', 'Sendero · Montaña · Ultra', 'https://ema-data-analytics.github.io/dsport-panel/plantillas/fotos/tr1.jpg', 20),
- ('Training', 'Entrená en serio', 'Para la pista, el gimnasio y el funcional. Telas que acompañan cada movimiento.', 'Pista · Gimnasio · Funcional', 'https://ema-data-analytics.github.io/dsport-panel/plantillas/fotos/tn1.jpg', 30),
- ('Outdoor', 'Afuera es mejor', 'Trekking, caminatas y días largos al aire libre, con abrigo y protección para el clima que toque.', 'Trekking · Camping · Viaje', 'https://ema-data-analytics.github.io/dsport-panel/plantillas/fotos/od1.jpg', 40),
+ ('Running', 'Corré tu ciudad', 'Remeras que secan rápido, calzas que no rozan y capas livianas para entrenar todo el año.', '5K · 10K · 21K · 42K', 'https://ema-sistemas.github.io/dsport-panel/plantillas/fotos/run2.jpg', 10),
+ ('Trail', 'Más allá del asfalto', 'Ropa técnica para subir, bajar y volver: capas que abrigan, cortan el viento y respiran.', 'Sendero · Montaña · Ultra', 'https://ema-sistemas.github.io/dsport-panel/plantillas/fotos/tr1.jpg', 20),
+ ('Training', 'Entrená en serio', 'Para la pista, el gimnasio y el funcional. Telas que acompañan cada movimiento.', 'Pista · Gimnasio · Funcional', 'https://ema-sistemas.github.io/dsport-panel/plantillas/fotos/tn1.jpg', 30),
+ ('Outdoor', 'Afuera es mejor', 'Trekking, caminatas y días largos al aire libre, con abrigo y protección para el clima que toque.', 'Trekking · Camping · Viaje', 'https://ema-sistemas.github.io/dsport-panel/plantillas/fotos/od1.jpg', 40),
  ('Rehabilitación', 'Volvé a moverte', 'Rodilleras, tobilleras, vendas y elementos para recuperarte de una lesión y volver a entrenar.', 'Lesiones · Kinesiología · Recuperación', null, 50),
  ('Ortopedia', 'Cuidá tu cuerpo', 'Plantillas, fajas, muñequeras y soportes para el día a día y la actividad física.', 'Plantillas · Fajas · Soportes', null, 60)
 on conflict (nombre) do nothing;
